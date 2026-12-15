@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/rabbicse/mehedi.eventbus.kafka/discussions
+    about: Ask how to use the library or share what you built with it

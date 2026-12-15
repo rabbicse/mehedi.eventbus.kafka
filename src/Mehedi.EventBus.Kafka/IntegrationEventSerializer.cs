@@ -6,7 +6,7 @@ namespace Mehedi.EventBus.Kafka;
 public static class IntegrationEventSerializer
 {
     /// <summary>camelCase on the wire; property names are matched case-insensitively when reading.</summary>
-    public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web);
+    public static JsonSerializerOptions Options => KafkaJsonOptions.Options;
 
     /// <summary>Serializes an event using its runtime type, so derived properties are included.</summary>
     public static string Serialize(IntegrationEvent @event)

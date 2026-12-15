@@ -12,12 +12,12 @@ jobs:
 
     steps:
       - name: 🔍 Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: ⚙️ Setup .NET
-        uses: actions/setup-dotnet@v3
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: 📦 Restore dependencies
         run: dotnet restore
@@ -25,7 +25,7 @@ jobs:
       - name: 🏗 Build
         run: dotnet build --configuration Release --no-restore
 
-        # See https://josh-ops.com/posts/github-code-coverage/
-        # Add coverlet.collector nuget package to test project - 'dotnet add <TestProject.cspoj> package coverlet
+      # Unit, integration and functional tests. Integration and functional tests start
+      # a Kafka broker in Docker through Testcontainers (Docker is preinstalled on ubuntu-latest).
       - name: ✅ Test
-        run: dotnet test --configuration Release --no-restore --no-build --verbosity normal --logger GitHubActions
+        run: dotnet test --configuration Release --no-restore --no-build

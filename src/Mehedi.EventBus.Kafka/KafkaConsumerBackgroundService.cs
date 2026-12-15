@@ -102,13 +102,6 @@ public sealed partial class KafkaConsumerBackgroundService(
     private async Task HandleAsync(ConsumeResult<byte[]?, string> result, CancellationToken stoppingToken)
     {
         var headers = result.Message.Headers;
-        var sender = ReadHeader(headers, KafkaHeaders.Sender);
-
-        if (options.SkipMessagesFromSender is { Length: > 0 } self &&
-            string.Equals(sender, self, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
 
         var eventName = IntegrationEventSerializer.ResolveEventName(
             ReadHeader(headers, KafkaHeaders.EventName),

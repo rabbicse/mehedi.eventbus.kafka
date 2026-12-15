@@ -67,28 +67,15 @@ public class KafkaEventConsumer(
                         continue;
                     }
 
-                    var senderIdHeader = cr.Message.Headers.FirstOrDefault(h => h.Key == "sender");
-                    var senderId = senderIdHeader != null ? Encoding.UTF8.GetString(senderIdHeader.GetValueBytes()) : "";
-
-                    if (senderId.Equals(_config.InstanceId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue; // Skip self-published message
-                    }
-
                     var messageTypeHeader = cr.Message.Headers.FirstOrDefault(h => h.Key == KafkaHeaders.ClrType);
                     var eventTypeName = messageTypeHeader is null ? null : Encoding.UTF8.GetString(messageTypeHeader.GetValueBytes());
                     var eventType = eventTypeName is null ? null : Type.GetType(eventTypeName);
                     if (eventType is null)
                     {
-                        // The producer's contract type is not loaded in this process. Use AddKafkaConsumer with
-                        // typed handlers to consume events across services.
-                        _logger.LogWarning("Kafka Consumer: skipped a message of unknown type {EventType}", eventTypeName);
-                        continue;
+                        throw new SerializationException($"unable to resolve event type {eventTypeName}");
                     }
 
-                    var @event = System.Text.Json.JsonSerializer.Deserialize(cr.Message.Value, eventType, IntegrationEventSerializer.Options) as IntegrationEvent;
-                    if (null == @event)
-                        throw new SerializationException($"unable to deserialize event {eventTypeName}");
+                    var @event = IntegrationEventSerializer.Deserialize(cr.Message.Value, eventType);
 
                     await OnEventReceived(@event);
                 }

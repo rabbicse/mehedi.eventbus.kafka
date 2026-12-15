@@ -16,12 +16,6 @@ public sealed class KafkaConsumerOptions
     /// <summary>Topics to subscribe to. At least one is required.</summary>
     public IList<string> Topics { get; } = [];
 
-    /// <summary>
-    /// When set, messages whose <see cref="KafkaHeaders.Sender"/> header equals this value are skipped
-    /// (a service that publishes and consumes the same topic does not handle its own events).
-    /// </summary>
-    public string? SkipMessagesFromSender { get; set; }
-
     /// <summary>How many times a failing handler is retried before the message is dead-lettered. Default 3.</summary>
     public int MaxRetryAttempts { get; set; } = 3;
 

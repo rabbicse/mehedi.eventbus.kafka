@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+CI raises the patch number on every release, so a version can contain only build or docs changes.
+
+## [Unreleased]
+
+### Added
+- Unit, integration (Testcontainers), functional (ASP.NET Core `WebApplicationFactory`) and k6 smoke and load tests, all run in CI.
+- .NET 10 Minimal API sample with a hosted consumer, a Dockerfile and a Docker Compose file with Kafka 4.3 (KRaft).
+- Source Link, deterministic CI builds, XML docs and a `.snupkg` symbols package, so you can step into the library while debugging.
+- Package tags, project URL and release notes link on NuGet.
+
+## [2.0.6] - 2026-12-15
+
+### Fixed
+- The consumer no longer skips messages whose `sender` header matches its own `InstanceId`. Apps that publish events to themselves now receive them.
+- Consumers now read JSON case-insensitively with the same options the producer writes with (camelCase). Before, properties of derived events could arrive empty.
+- A message whose event type cannot be found now raises `ExceptionThrown` with the type name, instead of a null reference error.
+
+## [2.0.5] - 2026-12-15
+
+### Changed
+- Releases are published with NuGet trusted publishing (OIDC). No long-lived API key is stored.
+- Versions 2.0.1 to 2.0.4 were not published (failed release runs).
+
+## [2.0.0] - 2026-12-15
+
+### Changed
+- **Breaking:** targets `net10.0`. .NET 8 users stay on 1.0.12 (the `net8` branch).
+- Confluent.Kafka 2.16.0, Microsoft.Extensions.Logging.Abstractions 10.0.16.
+
+## [1.0.12]
+
+- Last .NET 8 release.
+
+[Unreleased]: https://github.com/rabbicse/mehedi.eventbus.kafka/compare/e71ca06...HEAD
+[2.0.6]: https://www.nuget.org/packages/Mehedi.EventBus.Kafka/2.0.6
+[2.0.5]: https://www.nuget.org/packages/Mehedi.EventBus.Kafka/2.0.5
+[2.0.0]: https://www.nuget.org/packages/Mehedi.EventBus.Kafka/2.0.0
+[1.0.12]: https://www.nuget.org/packages/Mehedi.EventBus.Kafka/1.0.12
