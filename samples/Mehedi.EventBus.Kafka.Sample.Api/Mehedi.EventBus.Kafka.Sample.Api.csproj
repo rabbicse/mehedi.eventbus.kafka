@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- In your own app use: <PackageReference Include="Mehedi.EventBus.Kafka" Version="2.*" /> -->
+    <!-- In your own app use: <PackageReference Include="Mehedi.EventBus.Kafka" Version="3.*" /> -->
     <ProjectReference Include="..\..\src\Mehedi.EventBus.Kafka\Mehedi.EventBus.Kafka.csproj" />
   </ItemGroup>
 

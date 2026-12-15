@@ -1,10 +1,9 @@
-using Mehedi.EventBus;
-
 namespace Mehedi.EventBus.Kafka.Sample.Api;
 
 /// <summary>
-/// An integration event. Inherit from <see cref="IntegrationEvent"/>: it carries the Id and CreationDate.
-/// The consumer finds this type again from the message's "type" header, so the consuming app
-/// must reference the assembly that defines it.
+/// An integration event. It inherits <see cref="IntegrationEvent.EventId"/> and <see cref="IntegrationEvent.OccurredOnUtc"/>,
+/// and its wire name travels in the <c>event-name</c> header, so a consumer needs no reference to this assembly:
+/// any record with the same name and shape will do.
 /// </summary>
+[EventName("sample.order-created.v1")]
 public sealed record OrderCreatedIntegrationEvent(string CustomerId, decimal Amount) : IntegrationEvent;

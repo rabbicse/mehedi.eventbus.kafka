@@ -4,9 +4,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>2.0.8</Version>
+    <Version>3.0.0</Version>
     <Authors>Md Mehedi Hasan</Authors>
-    <Description>Lightweight Apache Kafka event bus for .NET 10: publish and consume integration events (IntegrationEvent) over Kafka with typed JSON payloads, built on Confluent.Kafka and Mehedi.EventBus.Abstractions.</Description>
+    <Description>Apache Kafka transport for Mehedi.EventBus: idempotent producer with string partition keys and standard event headers (event-name, event-id, occurred-on, W3C trace context), and hosted consumer groups that commit only after handling, retry with backoff and dead-letter poison messages. Built on Confluent.Kafka.</Description>
     <PackageTags>kafka;apache-kafka;eventbus;event-bus;integration-events;messaging;pubsub;microservices;event-driven;confluent;dotnet;net10</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
@@ -43,7 +43,11 @@
   <ItemGroup>
     <PackageReference Include="Confluent.Kafka" />
     <PackageReference Include="Mehedi.EventBus.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
   </ItemGroup>
 
 </Project>

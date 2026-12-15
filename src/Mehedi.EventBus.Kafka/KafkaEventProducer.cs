@@ -1,76 +1,97 @@
-﻿using Confluent.Kafka;
+using System.Diagnostics;
+using Confluent.Kafka;
+using Mehedi.EventBus.Diagnostics;
 using Microsoft.Extensions.Logging;
-using System.Text;
-using System.Text.Json;
+using Microsoft.Extensions.Options;
 
 namespace Mehedi.EventBus.Kafka;
 
 /// <summary>
-/// Represents a Kafka event producer responsible for publishing integration events.
-/// Source: https://github.com/mizrael/SuperSafeBank/blob/master/src/SuperSafeBank.Transport.Kafka/EventProducer.cs
+/// Sends messages to Kafka. String keys keep every message about one entity on one partition, in order. The producer is
+/// idempotent and waits for all in-sync replicas, so a retried send is never written twice.
 /// </summary>
-public class KafkaEventProducer(
-        KafkaProducerConfig config,
-        ILogger<KafkaEventProducer> logger) : IDisposable, IEventProducer
+public sealed partial class KafkaEventProducer : IEventProducer, IDisposable
 {
-    private readonly KafkaProducerConfig _config = config;
-    private readonly ILogger<KafkaEventProducer> _logger = logger;
-    private IProducer<Guid, string> _producer = new ProducerBuilder<Guid, string>(new ProducerConfig
+    private readonly IProducer<string, byte[]> _producer;
+    private readonly ILogger<KafkaEventProducer> _logger;
+    private int _disposed;
+
+    public KafkaEventProducer(IOptions<KafkaOptions> options, ILogger<KafkaEventProducer> logger)
     {
-        BootstrapServers = config.KafkaConnectionString,
-        Acks = Acks.All,
-        MessageTimeoutMs = config.MessageTimeoutMs,
-        SocketTimeoutMs = config.SocketTimeoutMs,
-        Debug = "msg,broker,protocol"
-    }).SetKeySerializer(new KeySerializer<Guid>())
-        .SetErrorHandler((_, e) => logger.LogError($"Kafka Producer: Error => {e.Reason}"))
-        .SetLogHandler((_, m) => logger.Log(
-                m.Level switch { SyslogLevel.Error => LogLevel.Error, _ => LogLevel.Information },
-                $"Kafka Producer: {m.Message}"))
-        .Build();
+        ArgumentNullException.ThrowIfNull(options);
+        _logger = logger;
+        var settings = options.Value;
 
-    /// <summary>
-    /// Publishes the specified integration event asynchronously.
-    /// </summary>
-    /// <param name="event">The integration event to be published.</param>
-    /// <param name="cancellationToken">Optional. The cancellation token.</param>
-    /// <returns>A task representing the asynchronous operation. The task result indicates whether the event was successfully published.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="event"/> is null.</exception>
-    public async Task<bool> PublishAsync(IntegrationEvent @event, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(@event);
-
-        _logger.LogInformation($"Kafka Producer: Publishing event with ID => {@event.Id} ...");
-        //var eventType = @event.GetType();
-
-        //var serialized = System.Text.Json.JsonSerializer.Serialize(@event, eventType);
-
-        var json = JsonSerializer.Serialize(@event, @event.GetType(), KafkaJsonOptions.Options);
-
-        var headers = new Headers
-            {
-                {"id", Encoding.UTF8.GetBytes(@event.Id.ToString())},
-                {"sender", Encoding.UTF8.GetBytes(_config.InstanceId)},
-                {"type", Encoding.UTF8.GetBytes(@event.GetType().AssemblyQualifiedName!)}
-            };
-
-        var message = new Message<Guid, string>()
+        var config = new ProducerConfig(new Dictionary<string, string>(settings.Settings))
         {
-            Key = @event.Id,
-            Value = json,
-            Headers = headers
+            BootstrapServers = settings.BootstrapServers,
+            ClientId = settings.ClientId,
+            EnableIdempotence = true,
+            Acks = Acks.All,
+            MessageTimeoutMs = (int)settings.DeliveryTimeout.TotalMilliseconds,
         };
 
-        var result = await _producer.ProduceAsync(_config.TopicName, message, cancellationToken);
-        _logger.LogInformation($"Kafka Producer: Publish event status of {@event.Id} => {result.Message.Value}");
-        return result.Status == PersistenceStatus.Persisted;
+        _producer = new ProducerBuilder<string, byte[]>(config)
+            .SetErrorHandler((_, error) => LogProducerError(_logger, error.Code, error.Reason))
+            .Build();
     }
 
-    /// <summary>
-    /// Disposes the resources used by the event producer.
-    /// </summary>
+    public async Task PublishAsync(OutgoingMessage message, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        // Continue the trace the message was staged in (an outbox row), or the current one.
+        var parent = TraceContext.TryGetParent(message.Headers, out var stored) ? stored : Activity.Current?.Context ?? default;
+        using var activity = EventBusDiagnostics.ActivitySource.StartActivity($"publish {message.EventName}", ActivityKind.Producer, parent);
+        activity?.SetTag("messaging.system", "kafka");
+        activity?.SetTag("messaging.operation.type", "send");
+        activity?.SetTag("messaging.destination.name", message.Topic);
+        activity?.SetTag("messaging.message.id", message.EventId.ToString());
+        activity?.SetTag("messaging.kafka.message.key", message.Key);
+
+        var traceParent = activity?.Id ?? (message.Headers.TryGetValue(EventHeaders.TraceParent, out var original) ? original : null);
+
+        try
+        {
+            var result = await _producer.ProduceAsync(
+                message.Topic,
+                new Message<string, byte[]>
+                {
+                    Key = message.Key,
+                    Value = message.Payload.ToArray(),
+                    Headers = KafkaHeaders.For(message, traceParent),
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            activity?.SetTag("messaging.destination.partition.id", result.Partition.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            activity?.SetTag("messaging.kafka.offset", result.Offset.Value);
+        }
+        catch (ProduceException<string, byte[]> exception)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Error.Reason);
+            throw new EventBusException(
+                $"Kafka did not accept {message.EventName} {message.EventId} for '{message.Topic}': {exception.Error.Reason}", exception);
+        }
+    }
+
     public void Dispose()
     {
-        _producer?.Dispose();
+        // DI may dispose it twice: once as KafkaEventProducer and once through the IEventProducer registration.
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            _producer.Flush(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            _producer.Dispose();
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Kafka producer error {Code}: {Reason}")]
+    private static partial void LogProducerError(ILogger logger, ErrorCode code, string reason);
 }

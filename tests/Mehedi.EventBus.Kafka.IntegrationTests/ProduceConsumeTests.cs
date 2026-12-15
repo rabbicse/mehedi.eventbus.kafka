@@ -1,153 +1,152 @@
 using System.Text;
 using Confluent.Kafka;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Mehedi.EventBus.Kafka.IntegrationTests;
 
-public class ProduceConsumeTests(KafkaFixture kafka)
+[Trait("Category", "Integration")]
+public sealed class ProduceConsumeTests(KafkaFixture kafka) : IAsyncDisposable
 {
-    [Fact]
-    public async Task Published_event_is_consumed_with_its_id_date_and_payload()
+    private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
+    private readonly string _topic = KafkaFixture.NewTopic();
+    private readonly string _group = $"g-{Guid.NewGuid():N}";
+    private IHost? _host;
+
+    private async Task<IHost> StartAsync(Action<EventBusBuilder>? configure = null)
     {
-        var topic = KafkaFixture.NewTopic();
-        using var producer = kafka.CreateProducer(topic);
-        await using var collector = await EventCollector.StartAsync(kafka.CreateConsumer(topic), topic);
-        var sent = new OrderPlaced("ORD-42", 12.5m);
-
-        var persisted = await producer.PublishAsync(sent, TestContext.Current.CancellationToken);
-
-        persisted.Should().BeTrue();
-        var received = (await collector.WaitForAsync(1)).Single();
-        received.Should().BeOfType<OrderPlaced>().And.Be(sent);
-    }
-
-    [Fact]
-    public async Task App_receives_events_it_published_itself()
-    {
-        // Regression test: 1.x dropped messages whose "sender" header matched the consumer's InstanceId.
-        var topic = KafkaFixture.NewTopic();
-        using var producer = kafka.CreateProducer(topic, instanceId: "same-app");
-        await using var collector = await EventCollector.StartAsync(
-            kafka.CreateConsumer(topic, instanceId: "same-app"), topic);
-        var sent = new OrderPlaced("SELF-1", 1m);
-
-        await producer.PublishAsync(sent, TestContext.Current.CancellationToken);
-
-        (await collector.WaitForAsync(1)).Single().Id.Should().Be(sent.Id);
-    }
-
-    [Fact]
-    public async Task Different_event_types_on_one_topic_are_dispatched_to_their_own_types()
-    {
-        var topic = KafkaFixture.NewTopic();
-        using var producer = kafka.CreateProducer(topic);
-        await using var collector = await EventCollector.StartAsync(kafka.CreateConsumer(topic), topic);
-        var order = new OrderPlaced("ORD-7", 70m);
-        var payment = new PaymentCaptured(order.Id, "EUR", ["card", "3ds"]);
-
-        await producer.PublishAsync(order, TestContext.Current.CancellationToken);
-        await producer.PublishAsync(payment, TestContext.Current.CancellationToken);
-
-        var received = await collector.WaitForAsync(2);
-        received.OfType<OrderPlaced>().Single().Should().Be(order);
-        var receivedPayment = received.OfType<PaymentCaptured>().Single();
-        receivedPayment.OrderId.Should().Be(order.Id);
-        receivedPayment.Tags.Should().Equal("card", "3ds");
-    }
-
-    [Fact]
-    public async Task Each_consumer_group_gets_its_own_copy()
-    {
-        var topic = KafkaFixture.NewTopic();
-        using var producer = kafka.CreateProducer(topic);
-        await using var billing = await EventCollector.StartAsync(kafka.CreateConsumer(topic, "billing"), topic);
-        await using var shipping = await EventCollector.StartAsync(kafka.CreateConsumer(topic, "shipping"), topic);
-        var sent = new OrderPlaced("FAN-1", 5m);
-
-        await producer.PublishAsync(sent, TestContext.Current.CancellationToken);
-
-        (await billing.WaitForAsync(1)).Single().Id.Should().Be(sent.Id);
-        (await shipping.WaitForAsync(1)).Single().Id.Should().Be(sent.Id);
-    }
-
-    [Fact]
-    public async Task Many_events_all_arrive_once()
-    {
-        const int count = 200;
-        var topic = KafkaFixture.NewTopic();
-        using var producer = kafka.CreateProducer(topic);
-        await using var collector = await EventCollector.StartAsync(kafka.CreateConsumer(topic), topic);
-        var sent = Enumerable.Range(0, count).Select(i => new OrderPlaced($"BULK-{i}", i)).ToList();
-
-        await Task.WhenAll(sent.Select(e => producer.PublishAsync(e, TestContext.Current.CancellationToken)));
-
-        var received = await collector.WaitForAsync(count);
-        received.Select(e => e.Id).Should().BeEquivalentTo(sent.Select(e => e.Id));
-    }
-
-    [Fact]
-    public async Task Message_follows_the_documented_wire_format()
-    {
-        // Other apps (or other languages) depend on this contract: key, JSON value and headers.
-        var topic = KafkaFixture.NewTopic();
-        using var producer = kafka.CreateProducer(topic, instanceId: "wire-test");
-        var sent = new OrderPlaced("WIRE-1", 3.25m);
-        await producer.PublishAsync(sent, TestContext.Current.CancellationToken);
-
-        using var raw = new ConsumerBuilder<byte[], string>(new ConsumerConfig
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton<Inbox>();
+        builder.Services.AddEventBus(bus =>
         {
-            BootstrapServers = kafka.BootstrapServers,
-            GroupId = $"raw-{Guid.NewGuid():N}",
-            AutoOffsetReset = AutoOffsetReset.Earliest
-        }).Build();
-        raw.Subscribe(topic);
-        var message = raw.Consume(TimeSpan.FromSeconds(30))?.Message;
-        raw.Close();
+            bus.AddKafka(o => o.BootstrapServers = kafka.BootstrapServers)
+               .AddHandler<PaymentReceived, PaymentReceivedHandler>()
+               .AddHandler<PaymentRefused, AlwaysFailingPaymentRefusedHandler>()
+               .AddEvent<SomethingElse>()
+               .AddKafkaConsumer(c =>
+               {
+                   c.GroupId = _group;
+                   c.Topics = [_topic];
+                   c.CreateMissingTopics = true;
+                   c.MaxAttempts = 2;
+                   c.InitialBackoff = TimeSpan.FromMilliseconds(50);
+               });
+            configure?.Invoke(bus);
+        });
 
-        message.Should().NotBeNull();
-        message!.Key.Should().Equal(sent.Id.ToByteArray());
-        message.Value.Should().Contain("\"orderNumber\":\"WIRE-1\"").And.Contain("\"amount\":3.25");
-        Header(message, "id").Should().Be(sent.Id.ToString());
-        Header(message, "sender").Should().Be("wire-test");
-        Header(message, "type").Should().Be(typeof(OrderPlaced).AssemblyQualifiedName);
+        _host = builder.Build();
+        await _host.StartAsync(_ct);
+        return _host;
     }
 
     [Fact]
-    public async Task Unknown_event_type_raises_ExceptionThrown_and_the_consumer_keeps_going()
+    public async Task A_published_event_reaches_its_handler_with_key_and_headers()
     {
-        var topic = KafkaFixture.NewTopic();
-        await using var collector = await EventCollector.StartAsync(kafka.CreateConsumer(topic), topic);
+        var host = await StartAsync();
+        var sent = new PaymentReceived("acct-1", 1);
 
-        using (var raw = new ProducerBuilder<byte[], string>(new ProducerConfig { BootstrapServers = kafka.BootstrapServers }).Build())
+        await host.Services.GetRequiredService<IEventPublisher>().PublishAsync(_topic, "acct-1", sent, _ct);
+
+        var inbox = host.Services.GetRequiredService<Inbox>();
+        await inbox.WaitForAsync(i => !i.Received.IsEmpty, _ct);
+        var (received, context) = inbox.Received.Single();
+        received.Should().Be(sent);
+        context.EventName.Should().Be("it.payment-received.v1");
+        context.ConsumerName.Should().Be(_group);
+        context.Message.Key.Should().Be("acct-1");
+        context.Message.Headers[EventHeaders.EventId].Should().Be(sent.EventId.ToString());
+        context.Message.Headers.Should().ContainKey(EventHeaders.OccurredOn);
+    }
+
+    [Fact]
+    public async Task Events_with_the_same_key_arrive_in_order()
+    {
+        var host = await StartAsync();
+        var publisher = host.Services.GetRequiredService<IEventPublisher>();
+
+        for (var sequence = 1; sequence <= 20; sequence++)
         {
-            await raw.ProduceAsync(topic, new Message<byte[], string>
-            {
-                Key = Guid.NewGuid().ToByteArray(),
-                Value = "{}",
-                Headers = new Headers { { "type", Encoding.UTF8.GetBytes("No.Such.Type, NoSuchAssembly") } }
-            }, TestContext.Current.CancellationToken);
+            await publisher.PublishAsync(_topic, "acct-ordered", new PaymentReceived("acct-ordered", sequence), _ct);
         }
 
-        using var producer = kafka.CreateProducer(topic);
-        var good = new OrderPlaced("AFTER-BAD", 1m);
-        await producer.PublishAsync(good, TestContext.Current.CancellationToken);
-
-        (await collector.WaitForAsync(1)).Single().Id.Should().Be(good.Id);
-        collector.Errors.Should().Contain(e => e.Message.Contains("No.Such.Type"));
+        var inbox = host.Services.GetRequiredService<Inbox>();
+        await inbox.WaitForAsync(i => i.Received.Count == 20, _ct);
+        inbox.Received.Select(r => r.Event.Sequence).Should().Equal(Enumerable.Range(1, 20));
     }
 
     [Fact]
-    public async Task Cancelling_stops_the_consumer_and_raises_ConsumerStopped()
+    public async Task A_message_that_keeps_failing_is_dead_lettered_and_the_consumer_moves_on()
     {
-        var topic = KafkaFixture.NewTopic();
-        var collector = await EventCollector.StartAsync(kafka.CreateConsumer(topic), topic);
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        var host = await StartAsync();
+        var publisher = host.Services.GetRequiredService<IEventPublisher>();
+        var refused = new PaymentRefused("acct-2");
 
-        await collector.StopAsync();
+        await publisher.PublishAsync(_topic, "acct-2", refused, _ct);
+        await publisher.PublishAsync(_topic, "acct-2", new PaymentReceived("acct-2", 1), _ct);
 
-        collector.Stopped.Should().BeTrue();
-        await collector.DisposeAsync();
+        var inbox = host.Services.GetRequiredService<Inbox>();
+        await inbox.WaitForAsync(i => !i.Received.IsEmpty, _ct);
+        inbox.RefusedAttempts.Should().Be(2);
+
+        var dead = ReadOne($"{_topic}.dlq");
+        dead.Message.Key.Should().Be("acct-2");
+        Header(dead, EventHeaders.EventName).Should().Be("it.payment-refused.v1");
+        Header(dead, EventHeaders.EventId).Should().Be(refused.EventId.ToString());
+        Header(dead, KafkaHeaders.DeadLetterError).Should().Be("cannot handle refusals");
+        Header(dead, KafkaHeaders.DeadLetterConsumer).Should().Be(_group);
     }
 
-    private static string Header(Message<byte[], string> message, string key) =>
-        Encoding.UTF8.GetString(message.Headers.GetLastBytes(key));
+    [Fact]
+    public async Task Events_this_service_does_not_handle_are_skipped()
+    {
+        var host = await StartAsync();
+        var publisher = host.Services.GetRequiredService<IEventPublisher>();
+
+        await publisher.PublishAsync(_topic, "x", new SomethingElse(), _ct);
+        await publisher.PublishAsync(_topic, "x", new PaymentReceived("x", 1), _ct);
+
+        await host.Services.GetRequiredService<Inbox>().WaitForAsync(i => i.Received.Count == 1, _ct);
+    }
+
+    [Fact]
+    public async Task A_restarted_consumer_group_continues_after_the_last_handled_message()
+    {
+        var first = await StartAsync();
+        await first.Services.GetRequiredService<IEventPublisher>().PublishAsync(_topic, "k", new PaymentReceived("k", 1), _ct);
+        await first.Services.GetRequiredService<Inbox>().WaitForAsync(i => i.Received.Count == 1, _ct);
+        await first.StopAsync(_ct);
+        first.Dispose();
+
+        var second = await StartAsync();
+        await second.Services.GetRequiredService<IEventPublisher>().PublishAsync(_topic, "k", new PaymentReceived("k", 2), _ct);
+
+        var inbox = second.Services.GetRequiredService<Inbox>();
+        await inbox.WaitForAsync(i => i.Received.Count >= 1, _ct);
+        await Task.Delay(1000, _ct);
+        inbox.Received.Select(r => r.Event.Sequence).Should().Equal(2);
+    }
+
+    private ConsumeResult<string, byte[]> ReadOne(string topic)
+    {
+        using var consumer = new ConsumerBuilder<string, byte[]>(new ConsumerConfig
+        {
+            BootstrapServers = kafka.BootstrapServers,
+            GroupId = $"reader-{Guid.NewGuid():N}",
+            AutoOffsetReset = AutoOffsetReset.Earliest,
+        }).Build();
+        consumer.Subscribe(topic);
+        return consumer.Consume(TimeSpan.FromSeconds(30)) ?? throw new TimeoutException($"Nothing arrived on {topic}.");
+    }
+
+    private static string Header(ConsumeResult<string, byte[]> result, string key) =>
+        Encoding.UTF8.GetString(result.Message.Headers.GetLastBytes(key));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_host is not null)
+        {
+            await _host.StopAsync(CancellationToken.None);
+            _host.Dispose();
+        }
+    }
 }
