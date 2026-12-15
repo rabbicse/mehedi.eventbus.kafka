@@ -65,20 +65,14 @@ public class KafkaEventConsumer(
                         continue;
                     }
 
-                    var senderIdHeader = cr.Message.Headers.FirstOrDefault(h => h.Key == "sender");
-                    var senderId = senderIdHeader != null ? Encoding.UTF8.GetString(senderIdHeader.GetValueBytes()) : "";
-
-                    if (senderId.Equals(_config.InstanceId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue; // Skip self-published message
-                    }
-
+                    // The "sender" header is for tracing only. Messages are never skipped because of it:
+                    // an app that publishes events to itself (for example, background jobs) must receive them.
                     var messageTypeHeader = cr.Message.Headers.First(h => h.Key == "type");
                     var eventTypeName = Encoding.UTF8.GetString(messageTypeHeader.GetValueBytes());
-                    var eventType = Type.GetType(eventTypeName);
-                    var @event = System.Text.Json.JsonSerializer.Deserialize(cr.Message.Value, eventType) as IntegrationEvent;
-                    if (null == @event)
-                        throw new SerializationException($"unable to deserialize event {eventTypeName} : {cr.Message.Value}");
+                    var eventType = Type.GetType(eventTypeName)
+                        ?? throw new SerializationException($"unable to resolve event type {eventTypeName}");
+                    var @event = System.Text.Json.JsonSerializer.Deserialize(cr.Message.Value, eventType, KafkaJsonOptions.Options) as IntegrationEvent
+                        ?? throw new SerializationException($"unable to deserialize event {eventTypeName} : {cr.Message.Value}");
 
                     await OnEventReceived(@event);
                 }

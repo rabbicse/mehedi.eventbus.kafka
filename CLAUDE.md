@@ -22,8 +22,8 @@ dotnet pack src/Mehedi.EventBus.Kafka/Mehedi.EventBus.Kafka.csproj -c Release -o
 - **Key**: `IntegrationEvent.Id` (a `Guid`). `KeySerializer<T>` writes it with `Guid.ToByteArray()`, and `GuidDeserializer` reads it back with `new Guid(bytes)`. `KeyDeserializerFactory` only supports `Guid`.
 - **Value**: the event serialized as JSON with System.Text.Json, using the runtime type and camelCase naming.
 - **Headers**: `id`, `sender` (the producer's `InstanceId`) and `type` (the event's `AssemblyQualifiedName`).
-- **Consumer dispatch**: the consumer skips messages whose `sender` header equals its own `InstanceId`, so it ignores messages its own instance published. It resolves the CLR type with `Type.GetType(type header)`, which means the consuming app must reference the assembly that defines the event. It then raises the `EventReceived` event. Errors raise `ExceptionThrown`, and cancellation raises `ConsumerStopped`.
-- Possible mismatch: the producer serializes with `JsonNamingPolicy.CamelCase`, but the consumer deserializes with default (case-sensitive) options.
+- **Consumer dispatch**: the `sender` header is for tracing only. The consumer must never skip a message because of it: apps publish to themselves (ambs-backend dropped this library over that bug in 1.x). It resolves the CLR type with `Type.GetType(type header)`, which means the consuming app must reference the assembly that defines the event. It then raises the `EventReceived` event. Errors raise `ExceptionThrown`, and cancellation raises `ConsumerStopped`.
+- Both sides use `KafkaJsonOptions.Options` (camelCase, case-insensitive read). Change JSON settings there, never on one side only.
 
 Configuration comes in through the immutable records `KafkaProducerConfig` and `KafkaConsumerConfig`. Their constructors reject null or whitespace values. The Confluent client settings (acks=all, auto-commit, earliest offset, auto-create topics, debug logging) are hardcoded in the producer and consumer field initializers.
 

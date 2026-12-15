@@ -45,10 +45,7 @@ public class KafkaEventProducer(
 
         //var serialized = System.Text.Json.JsonSerializer.Serialize(@event, eventType);
 
-        var json = JsonSerializer.Serialize(@event, @event.GetType(), new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        var json = JsonSerializer.Serialize(@event, @event.GetType(), KafkaJsonOptions.Options);
 
         var headers = new Headers
             {
