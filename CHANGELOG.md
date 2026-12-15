@@ -5,7 +5,18 @@ CI raises the patch number on every release, so a version can contain only build
 
 ## [Unreleased]
 
+### Changed (breaking: 3.0)
+- Built on Mehedi.EventBus.Abstractions 3.0. Register with `services.AddEventBus(bus => bus.AddKafka(...).AddHandler<TEvent, THandler>().AddKafkaConsumer(...))`
+  and publish with `IEventPublisher.PublishAsync(topic, key, event)`, which throws `EventBusException` on failure instead of returning `false`.
+- Keys are strings you choose (the partition key), not the event id as `Guid` bytes.
+- Headers are `event-name`, `event-id`, `occurred-on`, `traceparent` and `tracestate`. Events are found by their `[EventName]`, not by .NET type name. 2.x and 3.0 cannot read each other's messages.
+- Removed `KafkaEventConsumer`, `KafkaProducerConfig`, `KafkaConsumerConfig`, the `EventReceived`/`ExceptionThrown` events and the Guid key serializers.
+
 ### Added
+- `KafkaOptions` (bootstrap servers, client id, any librdkafka setting, delivery timeout) and `KafkaConsumerOptions` per consumer group, validated at startup.
+- Hosted `KafkaConsumerService`: offsets are stored only after the handlers succeed (at least once), in-place retries with exponential backoff, a dead-letter topic (`{topic}.dlq`) with `dlq-*` headers, optional topic creation.
+- Idempotent producer (`enable.idempotence=true`, `acks=all`).
+- W3C trace context propagation and activities on the `Mehedi.EventBus` source.
 - Unit, integration (Testcontainers), functional (ASP.NET Core `WebApplicationFactory`) and k6 smoke and load tests, all run in CI.
 - .NET 10 Minimal API sample with a hosted consumer, a Dockerfile and a Docker Compose file with Kafka 4.3 (KRaft).
 - Source Link, deterministic CI builds, XML docs and a `.snupkg` symbols package, so you can step into the library while debugging.

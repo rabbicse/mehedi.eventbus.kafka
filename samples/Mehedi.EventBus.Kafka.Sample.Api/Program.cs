@@ -1,56 +1,56 @@
 using Mehedi.EventBus;
 using Mehedi.EventBus.Kafka;
 using Mehedi.EventBus.Kafka.Sample.Api;
-using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Configuration: "Kafka" section in appsettings.json or environment variables (Kafka__BootstrapServers=...).
-builder.Services.Configure<KafkaOptions>(builder.Configuration.GetSection("Kafka"));
+// "Kafka" section: BootstrapServers for the library, plus this sample's Topic and ConsumerGroup.
+var kafka = builder.Configuration.GetSection("Kafka");
+var topic = kafka["Topic"] ?? "orders";
 
-// 2. Producer: one shared instance per app. It is thread-safe.
-builder.Services.AddSingleton(sp =>
-{
-    var o = sp.GetRequiredService<IOptions<KafkaOptions>>().Value;
-    return new KafkaProducerConfig(o.BootstrapServers, o.Topic, o.InstanceId);
-});
-builder.Services.AddSingleton<IEventProducer, KafkaEventProducer>();
-
-// 3. Consumer: registered here, started by a hosted service.
-builder.Services.AddSingleton(sp =>
-{
-    var o = sp.GetRequiredService<IOptions<KafkaOptions>>().Value;
-    return new KafkaConsumerConfig(o.BootstrapServers, o.Topic, o.ConsumerGroup, o.InstanceId);
-});
-builder.Services.AddSingleton<KafkaEventConsumer>();
-builder.Services.AddHostedService<OrderEventsConsumer>();
+builder.Services.AddEventBus(bus => bus
+    .AddKafka(kafka)                                                       // producer: IEventProducer / IEventPublisher
+    .AddHandler<OrderCreatedIntegrationEvent, OrderCreatedHandler>()       // registers the event name too
+    .AddKafkaConsumer(consumer =>                                          // a hosted consumer group
+    {
+        consumer.GroupId = kafka["ConsumerGroup"] ?? "sample-api";
+        consumer.Topics = [topic];
+        consumer.CreateMissingTopics = true;
+    }));
 
 builder.Services.AddSingleton<ReceivedEventStore>();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
-// Publish an event.
-app.MapPost("/orders", async (CreateOrderRequest request, IEventProducer producer, ReceivedEventStore store, CancellationToken ct) =>
+// Publish an event. The customer id is the partition key, so one customer's orders stay in order.
+app.MapPost("/orders", async (CreateOrderRequest request, IEventPublisher publisher, ReceivedEventStore store, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.CustomerId) || request.Amount <= 0)
+    {
         return Results.ValidationProblem(new Dictionary<string, string[]>
         {
-            ["order"] = ["CustomerId is required and Amount must be greater than 0."]
+            ["order"] = ["CustomerId is required and Amount must be greater than 0."],
         });
+    }
 
     var @event = new OrderCreatedIntegrationEvent(request.CustomerId, request.Amount);
-    var published = await producer.PublishAsync(@event, ct);
-    if (!published)
-        return Results.Problem("The event was not persisted by Kafka.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        await publisher.PublishAsync(topic, request.CustomerId, @event, ct);
+    }
+    catch (EventBusException exception)
+    {
+        return Results.Problem(exception.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
 
     store.MarkPublished();
-    return Results.Accepted($"/orders/{@event.Id}", new { id = @event.Id });
+    return Results.Accepted($"/orders/{@event.EventId}", new { id = @event.EventId });
 });
 
 // See whether this app has consumed the event yet.
 app.MapGet("/orders/{id:guid}", (Guid id, ReceivedEventStore store) =>
-    store.TryGet(id, out var @event) ? Results.Ok(@event) : Results.NotFound());
+    store.TryGet(id, out var e) ? Results.Ok(new { id = e!.EventId, e.CustomerId, e.Amount, e.OccurredOnUtc }) : Results.NotFound());
 
 app.MapGet("/stats", (ReceivedEventStore store) => new { published = store.Published, received = store.Received });
 
