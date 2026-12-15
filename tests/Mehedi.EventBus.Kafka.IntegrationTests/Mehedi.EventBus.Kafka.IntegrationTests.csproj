@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.Kafka" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mehedi.EventBus.Kafka\Mehedi.EventBus.Kafka.csproj" />
+  </ItemGroup>
+
+</Project>

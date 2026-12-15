@@ -51,15 +51,9 @@ jobs:
           git commit -m "Bump project version to ${{ steps.bump.outputs.newVersion }}"
           git push 
 
-      # 📦 Pack NuGet package with license and symbols
+      # 📦 Pack the package and its .snupkg symbols (settings live in the csproj)
       - name: Pack NuGet package
-        run: |
-          dotnet pack src/Mehedi.EventBus.Kafka/Mehedi.EventBus.Kafka.csproj \
-            --configuration Release \
-            -o ./artifacts \
-            /p:IncludeSymbols=true \
-            /p:IncludeSource=true \
-            /p:PackageLicenseFile=LICENSE
+        run: dotnet pack src/Mehedi.EventBus.Kafka/Mehedi.EventBus.Kafka.csproj --configuration Release -o ./artifacts
 
 
       # 🔐 Trusted publishing: exchange the GitHub OIDC token for a short-lived NuGet API key

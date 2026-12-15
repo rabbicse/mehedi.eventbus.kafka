@@ -1,0 +1,49 @@
+name: k6 Smoke and Load Tests
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Which k6 script to run
+        type: choice
+        options: [ smoke, load ]
+        default: smoke
+      peak_vus:
+        description: Peak virtual users for the load test
+        default: '50'
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 🔍 Checkout code
+        uses: actions/checkout@v7
+
+      - name: 🐳 Start Kafka and the sample API
+        run: docker compose -f samples/docker-compose.yml up -d --build --wait
+
+      - name: ⏳ Wait for the API
+        run: |
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8080/health && exit 0; sleep 2; done
+          docker compose -f samples/docker-compose.yml logs
+          exit 1
+
+      - name: 📈 Run k6 ${{ inputs.test || 'smoke' }} test
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/tests/k6:/scripts:ro" \
+            -e BASE_URL=http://127.0.0.1:8080 \
+            -e PEAK_VUS=${{ inputs.peak_vus || '50' }} \
+            grafana/k6 run /scripts/${{ inputs.test || 'smoke' }}.js
+
+      - name: 📜 Logs on failure
+        if: failure()
+        run: docker compose -f samples/docker-compose.yml logs --tail 200
+
+      - name: 🧹 Stop containers
+        if: always()
+        run: docker compose -f samples/docker-compose.yml down -v

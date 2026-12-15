@@ -25,7 +25,7 @@ jobs:
       - name: 🏗 Build
         run: dotnet build --configuration Release --no-restore
 
-        # See https://josh-ops.com/posts/github-code-coverage/
-        # Add coverlet.collector nuget package to test project - 'dotnet add <TestProject.cspoj> package coverlet
+      # Unit, integration and functional tests. Integration and functional tests start
+      # a Kafka broker in Docker through Testcontainers (Docker is preinstalled on ubuntu-latest).
       - name: ✅ Test
-        run: dotnet test --no-restore --no-build --verbosity normal
+        run: dotnet test --configuration Release --no-restore --no-build
