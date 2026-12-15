@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>2.0.7</Version>
+    <Version>2.0.8</Version>
     <Authors>Md Mehedi Hasan</Authors>
     <Description>Lightweight Apache Kafka event bus for .NET 10: publish and consume integration events (IntegrationEvent) over Kafka with typed JSON payloads, built on Confluent.Kafka and Mehedi.EventBus.Abstractions.</Description>
     <PackageTags>kafka;apache-kafka;eventbus;event-bus;integration-events;messaging;pubsub;microservices;event-driven;confluent;dotnet;net10</PackageTags>
