@@ -20,6 +20,9 @@ jobs:
     # ✅ Runs only if the Build workflow succeeded
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # commit the version bump
+      id-token: write   # OIDC token for NuGet trusted publishing
     steps:
       - uses: actions/checkout@v4
 
@@ -59,10 +62,17 @@ jobs:
             /p:PackageLicenseFile=LICENSE
 
 
+      # 🔐 Trusted publishing: exchange the GitHub OIDC token for a short-lived NuGet API key
+      - name: NuGet login (OIDC)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: rabbicse
+
       # 📤 Push NuGet package
       - name: Push NuGet package
         run: |
           dotnet nuget push ./artifacts/*.nupkg \
-            --api-key ${{ secrets.NUGET_API_KEY }} \
+            --api-key ${{ steps.login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate

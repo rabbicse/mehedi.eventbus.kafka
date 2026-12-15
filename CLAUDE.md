@@ -31,5 +31,5 @@ Configuration comes in through the immutable records `KafkaProducerConfig` and `
 
 - `.github/workflows/build.yml` runs restore, build and test on pushes and PRs to `master`.
 - The `net8` branch is a frozen snapshot of the last .NET 8 release (1.0.12). `master` targets `net10.0` from 2.0.0 on.
-- `.github/workflows/publish.yml` runs after a successful build. It **bumps the `<Version>` in the csproj automatically**, commits that change to `master` as `github-actions`, then packs and pushes the package to NuGet. Do not bump the version by hand. Pull before pushing, because CI adds version-bump commits to `master`.
+- `.github/workflows/publish.yml` runs after a successful build. It **bumps the `<Version>` in the csproj automatically**, commits that change to `master` as `github-actions`, then packs the package and pushes it to NuGet with trusted publishing (`NuGet/login` exchanges the job's OIDC token for a short-lived key; no API-key secret). Do not bump the version by hand. Pull before pushing, because CI adds version-bump commits to `master`.
 - The csproj packs the root `README.md` and `LICENSE` into the package.
