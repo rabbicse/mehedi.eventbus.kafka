@@ -16,6 +16,9 @@ on:
         description: Peak virtual users for the load test
         default: '50'
 
+permissions:
+  contents: read
+
 jobs:
   k6:
     runs-on: ubuntu-latest
