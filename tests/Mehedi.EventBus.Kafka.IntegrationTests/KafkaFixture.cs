@@ -7,7 +7,7 @@ namespace Mehedi.EventBus.Kafka.IntegrationTests;
 /// <summary>One Kafka broker in Docker for the whole test assembly. Each test uses its own topics and group.</summary>
 public sealed class KafkaFixture : IAsyncLifetime
 {
-    private readonly KafkaContainer _container = new KafkaBuilder().WithImage("apache/kafka:4.3.1").Build();
+    private readonly KafkaContainer _container = new KafkaBuilder("apache/kafka:4.3.1").Build();
 
     public string BootstrapServers => _container.GetBootstrapAddress();
 

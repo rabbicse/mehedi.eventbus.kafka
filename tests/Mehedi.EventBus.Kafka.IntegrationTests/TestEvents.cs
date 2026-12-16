@@ -8,6 +8,9 @@ public sealed record PaymentReceived(string AccountId, int Sequence) : Integrati
 [EventName("it.payment-refused.v1")]
 public sealed record PaymentRefused(string AccountId) : IntegrationEvent;
 
+[EventName("it.slow-once.v1")]
+public sealed record SlowOnce(string AccountId) : IntegrationEvent;
+
 [EventName("it.something-else.v1")]
 public sealed record SomethingElse : IntegrationEvent;
 
@@ -17,6 +20,17 @@ public sealed class Inbox
     public ConcurrentQueue<(PaymentReceived Event, ConsumeContext Context)> Received { get; } = new();
 
     public int RefusedAttempts;
+
+    public int SlowAttempts;
+
+    /// <summary>How long <see cref="SlowOnceHandler"/> takes the first time it runs.</summary>
+    public TimeSpan FirstSlowDelay { get; set; }
+
+    /// <summary>Whether the slow first call stops when the consumer shuts down (a well-behaved handler) or runs on.</summary>
+    public bool SlowHonorsCancellation { get; set; }
+
+    /// <summary>Completes when <see cref="SlowOnceHandler"/> starts its first attempt.</summary>
+    public TaskCompletionSource SlowStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public async Task WaitForAsync(Func<Inbox, bool> condition, CancellationToken cancellationToken, int seconds = 60)
     {
@@ -48,5 +62,18 @@ public sealed class AlwaysFailingPaymentRefusedHandler(Inbox inbox) : IIntegrati
     {
         Interlocked.Increment(ref inbox.RefusedAttempts);
         throw new InvalidOperationException("cannot handle refusals");
+    }
+}
+
+/// <summary>Slow on its first call only.</summary>
+public sealed class SlowOnceHandler(Inbox inbox) : IIntegrationEventHandler<SlowOnce>
+{
+    public async Task HandleAsync(SlowOnce @event, ConsumeContext context, CancellationToken cancellationToken)
+    {
+        if (Interlocked.Increment(ref inbox.SlowAttempts) == 1)
+        {
+            inbox.SlowStarted.TrySetResult();
+            await Task.Delay(inbox.FirstSlowDelay, inbox.SlowHonorsCancellation ? cancellationToken : CancellationToken.None);
+        }
     }
 }
