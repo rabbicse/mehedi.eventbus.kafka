@@ -1,12 +1,27 @@
 # Changelog
 
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-CI raises the patch number on every release, so a version can contain only build or docs changes.
+CI publishes the csproj version when it is new, and otherwise raises the patch number, so a version can contain only build or docs changes.
 
-## [Unreleased]
+## [3.1.0] - 2026-12-16
+
+### Changed
+- Depends on Mehedi.EventBus.Abstractions 3.1.0: new events get time-ordered UUID v7 ids. No code changes, and the wire
+  format is unchanged, so 3.0 and 3.1 services read each other's messages.
+
+### Fixed
+- Publishing: pull-request builds no longer publish a package. The publish workflow ran after every successful
+  "Build and Test", including pull-request builds, and packed `master` as it was then (3.0.2 was published that way,
+  before #4 merged). It now runs only after a successful build of a push to `master`, or by hand.
+- Publishing: a new major or minor version in the csproj is published as is (3.1.0), instead of being raised to the
+  next patch first. A version that is already on nuget.org still gets the next patch. Releases are tagged `v<version>`.
+
+## [3.0.3] - 2026-12-16
 
 ### Fixed
 - Depends on Mehedi.EventBus.Abstractions 3.0.1. The 3.0 merge referenced 3.0.0, which was never published, so restore failed and 3.0 was not released.
+- Tests: a handler that runs past `max.poll.interval.ms` doesn't stop the consumer, and a message being handled at
+  shutdown is delivered again after restart.
 
 ### Changed (breaking: 3.0)
 - Built on Mehedi.EventBus.Abstractions 3.0. Register with `services.AddEventBus(bus => bus.AddKafka(...).AddHandler<TEvent, THandler>().AddKafkaConsumer(...))`

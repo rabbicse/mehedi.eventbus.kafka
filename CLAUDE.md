@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-project .NET 10 class library (`src/Mehedi.EventBus.Kafka`) published to NuGet as `Mehedi.EventBus.Kafka`. It is the Kafka transport for the separate NuGet package `Mehedi.EventBus.Abstractions` (3.x): it implements `IEventProducer` and feeds received messages to that package's `IMessageDispatcher`. `IntegrationEvent`, `IEventPublisher`, `IIntegrationEventHandler<T>`, `EventBusBuilder` and `EventHeaders` live there, not in this repo. The design is adapted from [SuperSafeBank](https://github.com/mizrael/SuperSafeBank) and [eShop](https://github.com/dotnet/eShop/tree/main/src/EventBus).
+A single-project .NET 10 class library (`src/Mehedi.EventBus.Kafka`) published to NuGet as `Mehedi.EventBus.Kafka`. It is the Kafka transport for the separate NuGet package `Mehedi.EventBus.Abstractions` (3.1): it implements `IEventProducer` and feeds received messages to that package's `IMessageDispatcher`. `IntegrationEvent`, `IEventPublisher`, `IIntegrationEventHandler<T>`, `EventBusBuilder` and `EventHeaders` live there, not in this repo. The design is adapted from [SuperSafeBank](https://github.com/mizrael/SuperSafeBank) and [eShop](https://github.com/dotnet/eShop/tree/main/src/EventBus).
 
 ## Commands
 
@@ -35,5 +35,6 @@ Wire format (shared with any non-.NET service, so change it deliberately): key =
 
 - `.github/workflows/build.yml` runs restore, build and test on pushes and PRs to `master`.
 - The `net8` branch is a frozen snapshot of the last .NET 8 release (1.0.12). `master` targets `net10.0` from 2.0.0 on.
-- `.github/workflows/publish.yml` runs after a successful build. It **bumps the `<Version>` in the csproj automatically**, commits that change to `master` as `github-actions`, then packs the package and pushes it to NuGet with trusted publishing (`NuGet/login` exchanges the job's OIDC token for a short-lived key; no API-key secret). Do not bump the version by hand. Pull before pushing, because CI adds version-bump commits to `master`.
+- `.github/workflows/publish.yml` runs after a successful "Build and Test" of a **push to `master`** (never after a pull-request build), or by hand. If nuget.org doesn't have the csproj `<Version>` yet, it publishes that version; otherwise it publishes the next patch. Only after a successful push does it commit the bump to `master` as `github-actions` and push the tag `v<version>`. It uses trusted publishing (`NuGet/login` exchanges the job's OIDC token for a short-lived key; no API-key secret), and the nuget.org policy names this workflow file, so renaming it breaks publishing. For a patch, leave the version alone; for a new minor or major, set `<Version>` to it exactly (for example 3.1.0). Pull before pushing, because CI adds version-bump commits to `master`.
+- The package depends on the published `Mehedi.EventBus.Abstractions` (version in `Directory.Packages.props`); a version that isn't on nuget.org fails restore.
 - The csproj packs the root `README.md` and `LICENSE` into the package.
