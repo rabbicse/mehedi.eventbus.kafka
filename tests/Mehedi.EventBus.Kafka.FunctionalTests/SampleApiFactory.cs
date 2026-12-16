@@ -11,7 +11,7 @@ namespace Mehedi.EventBus.Kafka.FunctionalTests;
 /// </summary>
 public sealed class SampleApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly KafkaContainer _kafka = new KafkaBuilder().Build();
+    private readonly KafkaContainer _kafka = new KafkaBuilder("apache/kafka:4.3.1").Build();
     private readonly string _topic = $"ft-orders-{Guid.NewGuid():N}";
 
     public async ValueTask InitializeAsync() => await _kafka.StartAsync();

@@ -13,15 +13,21 @@ public sealed class ProduceConsumeTests(KafkaFixture kafka) : IAsyncDisposable
     private readonly string _group = $"g-{Guid.NewGuid():N}";
     private IHost? _host;
 
-    private async Task<IHost> StartAsync(Action<EventBusBuilder>? configure = null)
+    private async Task<IHost> StartAsync(Action<EventBusBuilder>? configure = null, Inbox? inbox = null,
+        Dictionary<string, string>? kafkaSettings = null)
     {
         var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<Inbox>();
+        builder.Services.AddSingleton(inbox ?? new Inbox());
         builder.Services.AddEventBus(bus =>
         {
-            bus.AddKafka(o => o.BootstrapServers = kafka.BootstrapServers)
+            bus.AddKafka(o =>
+               {
+                   o.BootstrapServers = kafka.BootstrapServers;
+                   o.Settings = kafkaSettings ?? [];
+               })
                .AddHandler<PaymentReceived, PaymentReceivedHandler>()
                .AddHandler<PaymentRefused, AlwaysFailingPaymentRefusedHandler>()
+               .AddHandler<SlowOnce, SlowOnceHandler>()
                .AddEvent<SomethingElse>()
                .AddKafkaConsumer(c =>
                {
@@ -124,6 +130,42 @@ public sealed class ProduceConsumeTests(KafkaFixture kafka) : IAsyncDisposable
         await inbox.WaitForAsync(i => i.Received.Count >= 1, _ct);
         await Task.Delay(1000, _ct);
         inbox.Received.Select(r => r.Event.Sequence).Should().Equal(2);
+    }
+
+    [Fact]
+    public async Task The_consumer_survives_losing_its_partition_while_a_handler_runs()
+    {
+        // The first SlowOnce outlasts max.poll.interval.ms, so Kafka takes the partition away mid-message.
+        var inbox = new Inbox { FirstSlowDelay = TimeSpan.FromSeconds(10) };
+        var host = await StartAsync(inbox: inbox, kafkaSettings: new()
+        {
+            ["session.timeout.ms"] = "6000",
+            ["max.poll.interval.ms"] = "6000",
+        });
+        var publisher = host.Services.GetRequiredService<IEventPublisher>();
+
+        await publisher.PublishAsync(_topic, "slow", new SlowOnce("slow"), _ct);
+        await publisher.PublishAsync(_topic, "slow", new PaymentReceived("slow", 1), _ct);
+
+        // The consumer keeps running, gets the partition back and handles the next message.
+        await inbox.WaitForAsync(i => !i.Received.IsEmpty, _ct, seconds: 90);
+        inbox.SlowAttempts.Should().BeGreaterThanOrEqualTo(1);
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_message_in_progress_at_shutdown_is_delivered_again()
+    {
+        var inbox = new Inbox { FirstSlowDelay = TimeSpan.FromMinutes(5), SlowHonorsCancellation = true };
+        var first = await StartAsync(inbox: inbox);
+        await first.Services.GetRequiredService<IEventPublisher>().PublishAsync(_topic, "s", new SlowOnce("s"), _ct);
+        await inbox.SlowStarted.Task.WaitAsync(TimeSpan.FromSeconds(60), _ct);
+        await first.StopAsync(_ct);
+        first.Dispose();
+
+        var second = await StartAsync(inbox: inbox);
+        await inbox.WaitForAsync(i => i.SlowAttempts >= 2, _ct);
+        await second.StopAsync(_ct);
     }
 
     private ConsumeResult<string, byte[]> ReadOne(string topic)

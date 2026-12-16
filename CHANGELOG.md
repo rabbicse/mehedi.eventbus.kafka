@@ -5,6 +5,9 @@ CI raises the patch number on every release, so a version can contain only build
 
 ## [Unreleased]
 
+### Fixed
+- Depends on Mehedi.EventBus.Abstractions 3.0.1. The 3.0 merge referenced 3.0.0, which was never published, so restore failed and 3.0 was not released.
+
 ### Changed (breaking: 3.0)
 - Built on Mehedi.EventBus.Abstractions 3.0. Register with `services.AddEventBus(bus => bus.AddKafka(...).AddHandler<TEvent, THandler>().AddKafkaConsumer(...))`
   and publish with `IEventPublisher.PublishAsync(topic, key, event)`, which throws `EventBusException` on failure instead of returning `false`.
