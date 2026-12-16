@@ -4,10 +4,10 @@
 [![Downloads](https://img.shields.io/nuget/dt/Mehedi.EventBus.Kafka)](https://www.nuget.org/packages/Mehedi.EventBus.Kafka/)
 [![Build and Test](https://github.com/rabbicse/mehedi.eventbus.kafka/actions/workflows/build.yml/badge.svg)](https://github.com/rabbicse/mehedi.eventbus.kafka/actions/workflows/build.yml)
 [![k6](https://github.com/rabbicse/mehedi.eventbus.kafka/actions/workflows/k6.yml/badge.svg)](https://github.com/rabbicse/mehedi.eventbus.kafka/actions/workflows/k6.yml)
-![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)
+![.NET 8 | 10](https://img.shields.io/badge/.NET-8%20%7C%2010-512BD4?logo=dotnet)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
 
-A small, dependable **Apache Kafka event bus for .NET 10**. Publish an `IntegrationEvent` from one service and handle it as a strongly typed C# object in another, with ordering per key, retries, dead letters and tracing. You don't write serializers, topic plumbing or type mapping.
+A small, dependable **Apache Kafka event bus for .NET 8 and .NET 10**. Publish an `IntegrationEvent` from one service and handle it as a strongly typed C# object in another, with ordering per key, retries, dead letters and tracing. You don't write serializers, topic plumbing or type mapping.
 
 ```csharp
 builder.Services.AddEventBus(bus => bus
@@ -56,7 +56,7 @@ public sealed class ReserveStockHandler : IIntegrationEventHandler<OrderCreated>
 dotnet add package Mehedi.EventBus.Kafka
 ```
 
-Requires **.NET 10**. For .NET 8, use the 1.x line (`1.0.12`), kept on the [`net8`](https://github.com/rabbicse/mehedi.eventbus.kafka/tree/net8) branch.
+Runs on **.NET 8** and **.NET 10** (both LTS) from 3.2.0. Versions 2.0 to 3.1 need .NET 10; the old 1.x API (`1.0.12`) stays on the [`net8`](https://github.com/rabbicse/mehedi.eventbus.kafka/tree/net8) branch.
 
 You also need a Kafka broker. For local development, one command starts one:
 
@@ -257,7 +257,7 @@ index better as database keys. The wire format is unchanged, so 3.0 and 3.1 serv
 
 ## FAQ
 
-**Does it support .NET 8?** Use version 1.0.12 (the `net8` branch). From 2.0.0 the package targets .NET 10.
+**Does it support .NET 8?** Yes, from 3.2.0: the package ships `net8.0` and `net10.0` builds, and the tests run on both. Versions 2.0 to 3.1 target .NET 10 only.
 
 **Where do `IntegrationEvent`, `IEventPublisher` and `IIntegrationEventHandler<T>` come from?** From
 [Mehedi.EventBus.Abstractions](https://www.nuget.org/packages/Mehedi.EventBus.Abstractions), installed automatically.

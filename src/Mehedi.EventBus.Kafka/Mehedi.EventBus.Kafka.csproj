@@ -1,10 +1,11 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- .NET 8 (LTS) and .NET 10 (LTS). -->
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>3.1.0</Version>
+    <Version>3.2.0</Version>
     <Authors>Md Mehedi Hasan</Authors>
     <Description>Apache Kafka transport for Mehedi.EventBus: idempotent producer with string partition keys and standard event headers (event-name, event-id, occurred-on, W3C trace context), and hosted consumer groups that commit only after handling, retry with backoff and dead-letter poison messages. Built on Confluent.Kafka.</Description>
     <PackageTags>kafka;apache-kafka;eventbus;event-bus;integration-events;messaging;pubsub;microservices;event-driven;confluent;dotnet;net10</PackageTags>

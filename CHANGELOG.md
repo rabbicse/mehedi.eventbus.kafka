@@ -3,6 +3,12 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 CI publishes the csproj version when it is new, and otherwise raises the patch number, so a version can contain only build or docs changes.
 
+## [3.2.0] - Unreleased
+
+### Added
+- .NET 8 support: the package ships `net8.0` and `net10.0` builds. Unit and integration tests run on both.
+- Requires Mehedi.EventBus.Abstractions 3.2.0, the first Abstractions release with a `net8.0` build.
+
 ## [3.1.0] - 2026-12-16
 
 ### Changed

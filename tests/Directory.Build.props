@@ -1,7 +1,8 @@
 <Project>
   <!-- Shared settings for every test project. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Unit and integration tests run on both targets; the functional tests host the net10.0 sample. -->
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
