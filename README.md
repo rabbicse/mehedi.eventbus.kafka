@@ -31,8 +31,8 @@ public sealed class ReserveStockHandler : IIntegrationEventHandler<OrderCreated>
 - **Ordered per key.** You pass a string partition key (for example a customer id); Kafka keeps one key's events in order.
 - **At least once, never silently lost.** Idempotent producer with `acks=all`. Offsets are stored only after the
   handlers succeed. A failing message is retried in place with backoff, then moved to a dead-letter topic.
-- **Works with a transactional outbox and inbox.** [Mehedi.EventBus.Outbox](https://github.com/rabbicse/mehedi.eventbus.outbox)
-  publishes through this transport and deduplicates on the consumer side.
+- **Designed for a transactional outbox and inbox.** [Mehedi.EventBus.Outbox](https://github.com/rabbicse/mehedi.eventbus.outbox)
+  (in development, not on NuGet yet) publishes through this transport and deduplicates on the consumer side.
 - **Traced.** W3C `traceparent` / `tracestate` headers and activities on the `Mehedi.EventBus` source.
 - **Built on [Confluent.Kafka](https://github.com/confluentinc/confluent-kafka-dotnet)**, the official .NET client (librdkafka).
 - **Tested against a real broker.** Unit, integration (Testcontainers), functional (ASP.NET Core) and k6 load tests.
@@ -75,7 +75,7 @@ using Mehedi.EventBus;
 public sealed record OrderCreated(string CustomerId, decimal Amount) : IntegrationEvent;
 ```
 
-`IntegrationEvent` adds `EventId` (a `Guid`) and `OccurredOnUtc`. Put shared events in a small contracts library, or
+`IntegrationEvent` adds `EventId` (a time-ordered UUID v7) and `OccurredOnUtc`. Put shared events in a small contracts library, or
 let each service declare its own record with the same name and properties.
 
 ### 2. Register the bus
@@ -235,6 +235,11 @@ in Docker Desktop, 50 virtual users for about 1 m 45 s:
 Each request waits for `acks=all` before it returns, so this measures durable publishes, not fire-and-forget. Your
 numbers depend on hardware and broker setup. Run the script against your own environment.
 
+## Upgrading from 3.0 to 3.1
+
+No code changes. 3.1 depends on Mehedi.EventBus.Abstractions 3.1, whose new events get time-ordered UUID v7 ids, which
+index better as database keys. The wire format is unchanged, so 3.0 and 3.1 services read each other's messages.
+
 ## Upgrading from 2.x
 
 3.0 is a breaking release, built on Mehedi.EventBus.Abstractions 3.0.
@@ -262,6 +267,11 @@ Depend on those in your application code and keep Kafka at the edges.
 tells it which handlers to run.
 
 **Can an app consume the events it publishes?** Yes.
+
+**How do I run tests without Kafka?** Register `bus.AddInMemory()` from
+[Mehedi.EventBus.InMemory](https://www.nuget.org/packages/Mehedi.EventBus.InMemory) instead of `AddKafka(...)` and
+`AddKafkaConsumer(...)`. Your publishers and handlers stay the same, and messages go through the same dispatcher,
+filters and headers in process.
 
 ## Roadmap and contributing
 
