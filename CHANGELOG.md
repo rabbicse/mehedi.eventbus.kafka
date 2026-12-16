@@ -3,6 +3,14 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 CI publishes the csproj version when it is new, and otherwise raises the patch number, so a version can contain only build or docs changes.
 
+## [3.2.0] - 2026-12-16
+
+### Added
+- Targets .NET 8 as well as .NET 10 (both LTS). On .NET 8 the package depends on the 8.0 `Microsoft.Extensions.*`
+  packages, so it doesn't force a .NET 8 app onto newer ones.
+- Depends on Mehedi.EventBus.Abstractions 3.2.0, which adds the same .NET 8 target. Unit and integration tests run on
+  both runtimes.
+
 ## [3.1.0] - 2026-12-16
 
 ### Changed
