@@ -33,8 +33,25 @@ jobs:
       id-token: write   # OIDC token for NuGet trusted publishing
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the tags, to compare with the last release
+
+      # Publish only when something that goes into the package changed since the last release tag, so merging docs
+      # for the repo or CI changes doesn't ship an identical package. A manual run always publishes.
+      - name: 🔍 Check for package changes
+        id: changes
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ -z "$last" ] \
+             || ! git diff --quiet "$last" HEAD -- src Directory.Packages.props README.md LICENSE; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing in the package changed since $last; not publishing."
+          fi
 
       - name: ⚙️ Setup .NET SDK
+        if: steps.changes.outputs.publish == 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -44,6 +61,7 @@ jobs:
       # Publish the csproj version if nuget.org doesn't have it yet (e.g. a new 3.1.0),
       # otherwise the next patch (3.1.0 -> 3.1.1). The bump is committed only after a successful push.
       - name: 🔢 Choose version
+        if: steps.changes.outputs.publish == 'true'
         id: version
         run: |
           current=$(grep -oP '(?<=<Version>)[^<]+' "$PROJECT")
@@ -62,11 +80,13 @@ jobs:
 
       # 📦 Pack the package and its .snupkg symbols (settings live in the csproj)
       - name: Pack NuGet package
+        if: steps.changes.outputs.publish == 'true'
         run: dotnet pack "$PROJECT" --configuration Release -o ./artifacts
 
       # 🔐 Trusted publishing: exchange the GitHub OIDC token for a short-lived NuGet API key.
       # Requested right before the push so it cannot expire first.
       - name: NuGet login (OIDC)
+        if: steps.changes.outputs.publish == 'true'
         id: login
         uses: NuGet/login@v1
         with:
@@ -74,6 +94,7 @@ jobs:
 
       # 📤 Push the .nupkg and the matching .snupkg
       - name: Push NuGet package
+        if: steps.changes.outputs.publish == 'true'
         run: |
           dotnet nuget push ./artifacts/*.nupkg \
             --api-key ${{ steps.login.outputs.NUGET_API_KEY }} \
@@ -81,6 +102,7 @@ jobs:
             --skip-duplicate
 
       - name: ✅ Commit version bump and tag
+        if: steps.changes.outputs.publish == 'true'
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
