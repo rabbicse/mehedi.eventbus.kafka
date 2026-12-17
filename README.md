@@ -31,8 +31,8 @@ public sealed class ReserveStockHandler : IIntegrationEventHandler<OrderCreated>
 - **Ordered per key.** You pass a string partition key (for example a customer id); Kafka keeps one key's events in order.
 - **At least once, never silently lost.** Idempotent producer with `acks=all`. Offsets are stored only after the
   handlers succeed. A failing message is retried in place with backoff, then moved to a dead-letter topic.
-- **Designed for a transactional outbox and inbox.** [Mehedi.EventBus.Outbox](https://github.com/rabbicse/mehedi.eventbus.outbox)
-  (in development, not on NuGet yet) publishes through this transport and deduplicates on the consumer side.
+- **Works with a transactional outbox and inbox.** [Mehedi.EventBus.Outbox](https://www.nuget.org/packages/Mehedi.EventBus.Outbox/)
+  publishes through this transport and deduplicates on the consumer side, on EF Core 8 or 10.
 - **Traced.** W3C `traceparent` / `tracestate` headers and activities on the `Mehedi.EventBus` source.
 - **Built on [Confluent.Kafka](https://github.com/confluentinc/confluent-kafka-dotnet)**, the official .NET client (librdkafka).
 - **Tested against a real broker.** Unit, integration (Testcontainers), functional (ASP.NET Core) and k6 load tests.
